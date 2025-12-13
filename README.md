@@ -17,7 +17,7 @@ const Alertiqo = require('@hymns/alertiqo-node').default;
 
 const alertiqo = new Alertiqo({
   apiKey: 'your-api-key',
-  endpoint: 'https://alertiqo.hamizi.net',
+  endpoint: 'https://alertiqo.io',
   environment: 'production',
   release: '1.0.0',
 });
@@ -83,7 +83,7 @@ const app = express();
 
 const alertiqo = new Alertiqo({
   apiKey: 'your-api-key',
-  endpoint: 'https://alertiqo.hamizi.net',
+  endpoint: 'https://alertiqo.io',
 });
 
 alertiqo.init();
