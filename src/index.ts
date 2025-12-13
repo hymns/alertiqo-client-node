@@ -1,6 +1,8 @@
 import https from 'https';
 import http from 'http';
 import os from 'os';
+import fs from 'fs';
+import path from 'path';
 
 export interface AlertiqoConfig {
   apiKey: string;
@@ -12,9 +14,18 @@ export interface AlertiqoConfig {
   captureUnhandled?: boolean;
 }
 
+export interface CodeContext {
+  pre_lines: string[];
+  error_line: string;
+  post_lines: string[];
+  start_line: number;
+}
+
 export interface ErrorReport {
   message: string;
   stack?: string;
+  file?: string;
+  line?: number;
   level: 'error' | 'warning' | 'info' | 'debug' | 'critical';
   timestamp: number;
   environment: string;
@@ -29,6 +40,7 @@ export interface ErrorReport {
     memoryUsage?: NodeJS.MemoryUsage;
   };
   breadcrumbs: Breadcrumb[];
+  code_context?: CodeContext;
 }
 
 export interface Breadcrumb {
@@ -74,10 +86,14 @@ class Alertiqo {
 
   captureException(error: Error | string, additionalData?: Record<string, any>): void {
     const errorObj = typeof error === 'string' ? new Error(error) : error;
+    const { file, line } = this.parseStackTrace(errorObj.stack);
+    const codeContext = this.getCodeContext(file, line);
 
     const report: ErrorReport = {
       message: errorObj.message,
       stack: errorObj.stack,
+      file,
+      line,
       level: 'error',
       timestamp: Date.now(),
       environment: this.config.environment || 'production',
@@ -85,6 +101,7 @@ class Alertiqo {
       tags: { ...this.config.tags, ...additionalData?.tags },
       context: this.getContext(),
       breadcrumbs: [...this.breadcrumbs],
+      code_context: codeContext,
     };
 
     if (this.config.beforeSend) {
@@ -150,6 +167,69 @@ class Alertiqo {
       hostname: os.hostname(),
       memoryUsage: process.memoryUsage(),
     };
+  }
+
+  private parseStackTrace(stack?: string): { file?: string; line?: number } {
+    if (!stack) return {};
+    
+    // Parse first line of stack trace: "at Function (file:line:col)"
+    const lines = stack.split('\n');
+    for (const line of lines) {
+      // Match patterns like:
+      // at Object.<anonymous> (/path/to/file.js:10:5)
+      // at /path/to/file.js:10:5
+      const match = line.match(/\((.+):(\d+):\d+\)/) || line.match(/at (.+):(\d+):\d+/);
+      if (match) {
+        const filePath = match[1];
+        // Skip node_modules and internal files
+        if (!filePath.includes('node_modules') && !filePath.startsWith('internal/')) {
+          return {
+            file: filePath,
+            line: parseInt(match[2], 10),
+          };
+        }
+      }
+    }
+    return {};
+  }
+
+  private getCodeContext(file?: string, line?: number, contextLines = 5): CodeContext | undefined {
+    if (!file || !line) return undefined;
+    
+    try {
+      // Only read local files
+      if (!fs.existsSync(file)) return undefined;
+      
+      const content = fs.readFileSync(file, 'utf-8');
+      const lines = content.split('\n');
+      
+      const startLine = Math.max(1, line - contextLines);
+      const endLine = Math.min(lines.length, line + contextLines);
+      
+      const preLines: string[] = [];
+      const postLines: string[] = [];
+      let errorLine = '';
+      
+      for (let i = startLine; i <= endLine; i++) {
+        const codeLine = lines[i - 1] || '';
+        if (i < line) {
+          preLines.push(codeLine);
+        } else if (i === line) {
+          errorLine = codeLine;
+        } else {
+          postLines.push(codeLine);
+        }
+      }
+      
+      return {
+        pre_lines: preLines,
+        error_line: errorLine,
+        post_lines: postLines,
+        start_line: startLine,
+      };
+    } catch {
+      return undefined;
+    }
   }
 
   private sendReport(report: ErrorReport): void {
