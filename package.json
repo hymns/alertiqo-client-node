@@ -1,6 +1,6 @@
 {
   "name": "@hymns/alertiqo-node",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Alertiqo SDK for Node.js error tracking",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -9,7 +9,12 @@
     "dev": "tsc --watch",
     "prepublishOnly": "npm run build"
   },
-  "keywords": ["alertiqo", "error-tracking", "nodejs", "sdk"],
+  "keywords": [
+    "alertiqo",
+    "error-tracking",
+    "nodejs",
+    "sdk"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
